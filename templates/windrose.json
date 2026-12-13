@@ -1,0 +1,41 @@
+{
+  "template": "windrose",
+  "title": "Windrose",
+  "category": "Survival / crafting",
+  "burden": {"ram_gb": 8, "ram_gb_per_player": 0.8, "cpu_cores": 2, "cpu_cores_per_player": 0.1, "players": 4, "note": "the developers ask for 8 GB for 2 players, 12 GB for 4 and 16 GB for 10"},
+  "description": "Windrose dedicated server (Steam app 4129620). Players join with the server's invite code (in game: Play - Connect to Server), which it makes on its first start and shows in R5\\ServerDescription.json under Configs - the connection goes through the game's own relay (ICE / NAT punch-through), so there are no ports to forward. The server writes that file itself on the first start; ServerDeck puts in the server name and slots from the next start on. Edit the password, invite code and region there, and the world's difficulty in its WorldDescription.json (both only while the server is stopped - the world file then needs R5WorldDescriptionUpdater.exe, see DedicatedServer.md). Windrose has no remote console, so players can't be warned before a restart, and ServerDeck can't see who is on. Stops use Ctrl+C. The server version must match the game's, so keep auto-update on.",
+  "fields": [
+    {"key": "id", "label": "Short id", "default": "windrose", "help": "letters, numbers, - and _"},
+    {"key": "name", "label": "Display name", "default": "Windrose"},
+    {"key": "install_dir", "label": "Install folder", "default": "C:\\GameServers\\Windrose"},
+    {"key": "server_name", "label": "Server name", "default": "My Windrose Server", "help": "written to ServerDescription.json at the second start (the server makes the file on its first)"},
+    {"key": "max_players", "label": "Max players", "type": "int", "default": 4, "help": "up to 10; every player needs about 1 GB more RAM"}
+  ],
+  "server": {
+    "id": "{id}",
+    "name": "{name}",
+    "max_players": "{max_players}",
+    "type": "win_process",
+    "appid": 4129620,
+    "install_dir": "{install_dir}",
+    "steam_install_dir": "{install_dir}",
+    "manifest": "{install_dir}\\steamapps\\appmanifest_4129620.acf",
+    "exe": "R5\\Binaries\\Win64\\WindroseServer-Win64-Shipping.exe",
+    "args": ["-log"],
+    "ports": [],
+    "query": null,
+    "player_notes": {"ban": "Windrose has no bans or kicks yet - change the invite code (and set a password) to keep someone out.",
+                     "roles": "Windrose has no admin roles."},
+    "stop_method": "ctrl_c",
+    "stop_timeout": 120,
+    "start_timeout": 900,
+    "schedule": {"enabled": false, "every_hours": 12, "start": "06:00", "warn_minutes": 0},
+    "pre_start": [["settings", {"file": "R5\\ServerDescription.json", "format": "json", "game_creates": true,
+      "seed": {"ServerDescription_Persistent.ServerName": "{server_name}",
+               "ServerDescription_Persistent.MaxPlayerCount": "{max_players}"}}]],
+    "backup": {"paths": ["R5\\Saved", "R5\\ServerDescription.json"], "exclude": ["Logs", "Crashes"], "dest": "{backup_root}\\{id}"},
+    "config_files": ["R5/ServerDescription.json", "R5/Saved/SaveProfiles/Default/RocksDB_v2/*/Worlds/*/WorldDescription.json"],
+    "logs": {"server log": "{install_dir}\\R5\\Saved\\Logs\\R5.log"},
+    "defaults": {"keep_online": true, "auto_update": true}
+  }
+}

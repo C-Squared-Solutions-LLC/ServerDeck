@@ -427,6 +427,8 @@ def settings(server, changed, force, spec):
       seed     {key: value} written once, the first time ServerDeck starts the server (name, slots, world):
                afterwards the file is the admin's, edited under Configs
       enforce  {key: value} written before every start - what ServerDeck relies on (ports, RCON)
+      game_creates  true: the game writes the file itself on its first run (Windrose: ids and an invite code
+               ServerDeck can't make up) - until then it's left alone
     A file the game writes on its first run (xml, no create/copy) gets its settings at the next start."""
     install = Path(server.cfg["install_dir"])
     path = Path(spec["file"])
@@ -444,7 +446,7 @@ def settings(server, changed, force, spec):
         enc = "utf-8"
     elif spec.get("copy") and (install / spec["copy"]).exists():
         text, enc = cfgedit.read(install / spec["copy"])
-    elif fmt in ("ini", "cfg", "json", "yaml"):
+    elif fmt in ("ini", "cfg", "json", "yaml") and not spec.get("game_creates"):
         text, enc = "", "utf-8"
     else:
         server.note(f"{path.name} isn't there yet - the game writes it on its first run; "

@@ -4,17 +4,17 @@
 updates (and re-applies mods afterwards), restarts them on a schedule with in-game warnings, backs up
 their configs and worlds - with a restore button - and tells your Discord what's happening.
 
-Built-in templates (28):
+Built-in templates (29):
 - **Survival / crafting** - 7 Days to Die, ARK: Survival Ascended, ATLAS, Conan Exiles (Enhanced), Empyrion,
   Enshrouded, ICARUS, Myth of Empires, Palworld, Rust (Oxide), SCUM, Sons of the Forest, Sunkenland, The Front,
-  Valheim
+  Valheim, Windrose
 - **Sandbox / sim** - Space Engineers, Space Engineers 2 (the community SE2 Online server), Farming Simulator 22,
   Farming Simulator 25 (the server comes with the game and needs its own licence)
 - **Shooters** - Counter-Strike 2 (Metamod + CounterStrikeSharp), Counter-Strike: Source, Team Fortress 2,
   Garry's Mod, Day of Defeat: Source, Half-Life 2: Deathmatch, Half-Life Deathmatch: Source,
   Natural Selection 2, Serious Sam 3: BFE, Serious Sam Fusion 2017
 
-SCUM, Space Engineers, CS2 and Rust run on the author's PC; the other templates are checked against each
+SCUM, Space Engineers, CS2, Rust and Windrose run on the author's PC; the other templates are checked against each
 game's published server documentation and a simulated start, not long-running servers - report what breaks.
 (Deadside has no template: its server files are only available to licensed hosting companies.)
 Pure Python standard library - nothing to `pip install`.
