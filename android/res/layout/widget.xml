@@ -15,7 +15,7 @@
         <ImageView android:id="@+id/refresh" android:layout_width="28dp" android:layout_height="28dp" android:padding="5dp"
             android:src="@drawable/ic_refresh" android:contentDescription="Refresh" />
     </LinearLayout>
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#2a313c"
+    <FrameLayout android:layout_width="match_parent" android:layout_height="1dp" android:background="#2a313c"
         android:layout_marginTop="6dp" android:layout_marginBottom="3dp" />
     <TextView android:id="@+id/msg" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textSize="12sp" android:textColor="#98a1b3" android:paddingTop="4dp" android:text="Loading…" />
