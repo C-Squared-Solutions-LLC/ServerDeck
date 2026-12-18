@@ -37,10 +37,12 @@ import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from urllib.parse import quote
 
+import qr
 import winproc
 
 log = logging.getLogger("serverdeck.remote")
@@ -241,8 +243,10 @@ class Remote:
             secret = base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
             self.d["totp"] = {"secret": secret, "confirmed": False}
             self.save()
+            host = urllib.parse.urlparse(self.d.get("public_url") or "").hostname or "remote"
+            uri = f"otpauth://totp/ServerDeck:{quote(host)}?secret={secret}&issuer=ServerDeck"
             return 200, {"secret": " ".join(secret[i:i + 4] for i in range(0, len(secret), 4)),
-                         "uri": f"otpauth://totp/ServerDeck?secret={secret}&issuer={quote('ServerDeck')}"}
+                         "uri": uri, "qr": qr.svg(uri)}
         if a == "totp_confirm":
             t = self.d.get("totp") or {}
             step = t.get("secret") and totp_match(t["secret"], body.get("code"))

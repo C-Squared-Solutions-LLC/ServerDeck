@@ -1815,9 +1815,10 @@ function rmRender() {
       ${r.totp ? `<p>Every login asks for the 6-digit code from your authenticator app as well as the password.</p>
           <div class="controls"><button id="rmTotpOff" class="danger"${r.public && r.public.enabled ? " disabled title=\"Direct connect needs it\"" : ""}>Turn off</button></div>`
         : rm.totp ? `<ol>
-            <li>In Google Authenticator, Microsoft Authenticator, Authy or 1Password: add an account - <b>Enter a setup key</b>.</li>
-            <li>Name <code>ServerDeck</code>, key <code>${esc(rm.totp.secret)}</code>, time based.</li>
-            <li>Type the code it shows:</li></ol>
+            <li>In Google Authenticator, Microsoft Authenticator, Authy or 1Password: add an account - <b>Scan a QR code</b>, and scan this:</li></ol>
+          <div style="align-self:center;background:#fff;padding:6px;border-radius:8px;line-height:0">${rm.totp.qr}</div>
+          <p class="muted">Can't scan? Choose <b>Enter a setup key</b> instead: name <code>ServerDeck</code>, key <code>${esc(rm.totp.secret)}</code>, time based.</p>
+          <ol start="2"><li>Type the 6-digit code the app now shows:</li></ol>
           <div class="inline"><label>Code<input type="text" id="rmTotpCode" inputmode="numeric" autocomplete="off" maxlength="7"></label></div>
           <div class="controls"><button id="rmTotpOk" class="primary">Confirm</button></div>
           <p class="muted">Confirming logs every phone out; from then on a login needs the password and a code.</p>`
