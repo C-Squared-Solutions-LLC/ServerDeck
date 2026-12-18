@@ -12,7 +12,7 @@ remote.json
 
 # Android app build output (build.ps1)
 android/build/
-android/res/
+android/res/mipmap-xxxhdpi/
 
 # Runtime output
 logs/

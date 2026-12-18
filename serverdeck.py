@@ -1604,6 +1604,41 @@ class Manager:
             "first_run": not self.servers,
         }
 
+    def widget(self):
+        """Compact status for the Android home-screen widget (android/): the PC's CPU and memory, and each
+        server that is on (or should be) with a one-line "how is it doing". Warnings are flags only - the
+        reasons are in the app."""
+        sysd = self.sys or {}
+        gb = lambda b: f"{(b or 0) / 2**30:.1f}"
+        pc = {"text": f"CPU {round(sysd.get('cpu') or 0)}%  ·  RAM {gb(sysd.get('mem_used'))}/{gb(sysd.get('mem_total'))} GB",
+              "warn": not self.sys_health.get("ok", True)}
+        rows = []
+        for s in self.servers:
+            st = s.summary()
+            on, job = st.get("online"), st.get("job")
+            if not (on or job or st.get("keep_online")) or not st.get("installed", True):
+                continue
+            warn = not (st.get("health") or {}).get("ok", True)
+            perf = st.get("perf") or {}
+            players = st.get("players") if st.get("players") is not None else perf.get("players")
+            cap = st.get("max_players") or perf.get("max_players")
+            if job:
+                dot, text = "busy", "restarting" if "restart" in job["name"] else job["name"].replace("auto-", "")
+            elif on:
+                bits = [f"{players}/{cap}" if players is not None and cap else f"{players} on" if players is not None else ""]
+                if perf.get("fps") is not None:
+                    bits.append(f"{perf['fps']:.0f} fps")
+                elif perf.get("sim_speed") is not None:
+                    bits.append(f"sim {perf['sim_speed']:.2f}")
+                dot, text = ("warn" if warn else "ok"), "  ·  ".join(b for b in bits if b) or "online"
+            else:
+                dot, text = "bad", "starting" if st.get("state") == "starting" else "down"
+                warn = True
+            rows.append({"name": s.name, "dot": dot, "text": text, "warn": warn})
+        rows.sort(key=lambda r: (r["dot"] == "ok", r["name"].lower()))     # trouble first
+        return {"t": time.time(), "pc": pc, "servers": rows,
+                "warn": pc["warn"] or any(r["warn"] for r in rows)}
+
     def action(self, sid, action, body):
         s = self.by_id.get(sid)
         if not s:
@@ -1742,6 +1777,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, (HERE / "web" / url.path[1:]).read_bytes(), STATIC[url.path])
         if url.path == "/api/status":
             return self._send(200, dict(self.mgr.status(), remote_view=self.REMOTE))
+        if url.path == "/api/widget":
+            return self._send(200, self.mgr.widget())
         q = parse_qs(url.query)
         n = max(10, min(int(q.get("n", ["500"])[0]), 10000))
         source = q.get("source", [""])[0]

@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.serverdeck.app">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- keeps the widget's 15-minute refresh after the phone restarts -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:label="ServerDeck"
         android:icon="@mipmap/ic_launcher"
@@ -17,5 +19,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver android:name=".DeckWidget" android:exported="false" android:label="ServerDeck">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/deck_widget" />
+        </receiver>
+        <service android:name=".WidgetJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

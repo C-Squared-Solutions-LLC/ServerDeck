@@ -96,8 +96,12 @@ public class MainActivity extends Activity {
         }
     }
 
+    static String baseUrl(SharedPreferences p) {
+        return p.getString("url", DEFAULT_URL.startsWith("__") ? "" : DEFAULT_URL);
+    }
+
     String base() {
-        return prefs.getString("url", DEFAULT_URL.startsWith("__") ? "" : DEFAULT_URL);
+        return baseUrl(prefs);
     }
 
     boolean sameServer(Uri u) {
@@ -185,6 +189,10 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         CookieManager.getInstance().flush();     // stay logged in after Android closes the app
+        // the widget uses the same login: keep a copy of the session cookie for it, then let it refresh
+        String cookie = base().isEmpty() ? null : CookieManager.getInstance().getCookie(base());
+        prefs.edit().putString("cookie", cookie == null ? "" : cookie).apply();
+        DeckWidget.poke(this);
     }
 
     @Override

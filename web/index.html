@@ -148,6 +148,12 @@
   .alarmbar { background: var(--bad); color: #fff; padding: 12px 16px; border-radius: 10px; margin-bottom: 16px;
               font-weight: 700; font-size: 15px; }
   .alarmbar ul { margin: 6px 0 0 20px; padding: 0; font-weight: 500; font-size: 14px; }
+  /* warnings can be folded to one line (per browser; a warning that comes back opens again) */
+  .foldbtn { float: right; margin: -2px 0 0 10px; padding: 1px 10px; font-size: 12px; font-weight: 600; border-radius: 6px;
+             background: transparent; border: 1px solid currentColor; color: inherit; opacity: .85; }
+  .foldbtn:hover:not(:disabled) { opacity: 1; color: inherit; border-color: currentColor; }
+  .alarmbar.folded, .banner.folded { padding-block: 7px; font-size: 13.5px; }
+  .sickrow.folded { padding-block: 5px; font-size: 13px; }
   /* community dialog + Blood Moon chip */
   dialog.medium { width: min(780px, 94vw); height: min(90vh, 980px); }
   dialog.medium .form { height: 100%; overflow: auto; }
@@ -817,7 +823,9 @@ function card(s) {
       ${sick ? `<span class="chip down">struggling</span>` : ""}${s.update_available ? `<span class="upd">update available</span>` : ""}</div></article>`;
   return `<article class="card s-${cls}${sick ? " sick" : ""}" data-id="${s.id}">
     ${head}
-    ${sick ? `<div class="sickrow">&#9888; Struggling${s.health.since ? ` for ${fmtDur(nowS - s.health.since)}` : ""}: ${esc(s.health.reasons.join("; "))}</div>` : ""}
+    ${sick ? (isFolded("sick:" + s.id)
+      ? `<div class="sickrow folded">&#9888; Struggling<button class="foldbtn" data-fold="sick:${s.id}">Show</button></div>`
+      : `<div class="sickrow"><button class="foldbtn" data-fold="sick:${s.id}">Minimize</button>&#9888; Struggling${s.health.since ? ` for ${fmtDur(nowS - s.health.since)}` : ""}: ${esc(s.health.reasons.join("; "))}</div>`) : ""}
     ${s.server_name ? `<div class="row"><b>${esc(s.server_name)}</b>${s.map ? ` · ${esc(s.map)}` : ""}</div>` : ""}
     <div class="stats">
       <div class="stat"><div class="k">Players</div><div class="v">${players}</div></div>
@@ -884,7 +892,9 @@ function render() {
   patch($("#sys"), `<span>CPU <b>${sy.cpu != null ? sy.cpu.toFixed(0) + "%" : "-"}</b></span>
     <span>RAM <b>${fmtBytes(sy.mem_used)}</b> / ${fmtBytes(sy.mem_total)}</span>${disks}${bd
     ? `<span class="${bd.over ? "over" : ""}" title="Server burden: what the servers that are turned on need when full, of what this PC has for them after Windows and its other programs (${fmtGB(bd.other.ram)}, ${fmtCores(bd.other.cores)})">Burden <b>${fmtGB(bd.need.ram)}</b> / ${fmtGB(bd.have.ram)} · <b>${(+bd.need.cores).toFixed(1)}</b> / ${fmtCores(bd.have.cores)}</span>` : ""}`);
-  patch($("#burden"), bd && bd.over ? burdenBanner(bd) : "");
+  patch($("#burden"), !(bd && bd.over) ? "" : isFolded("burden")
+    ? `<div class="banner folded"><button class="foldbtn" data-fold="burden">Show</button><b>&#9888; More server burden is turned on than this PC can handle</b></div>`
+    : burdenBanner(bd));
   patch($("#banner"), (data.ui != null && uiLoaded != null && data.ui !== uiLoaded
       ? `<div class="banner">ServerDeck's page has been updated. <button class="primary" data-reload="1">Reload</button> (it reloads by itself once no dialog is open)</div>` : "")
     + (!data.admin
@@ -894,12 +904,17 @@ function render() {
   patch($("#grid"), orderedServers().map(card).join(""));
   const sickServers = data.servers.filter((s) => s.health && s.health.ok === false);
   const pc = data.system_health && data.system_health.ok === false ? data.system_health : null;
-  document.body.classList.toggle("alarm", sickServers.length > 0 || !!pc);
-  patch($("#alarm"), sickServers.length || pc
-    ? `<div class="alarmbar">&#9888; ${sickServers.length + (pc ? 1 : 0) > 1 ? "Things are" : "Something is"} struggling<ul>
+  // folding remembers who is struggling: someone new joining opens the bar again
+  const alarmKey = "alarm:" + [pc ? "pc" : "", ...sickServers.map((s) => s.id)].filter(Boolean).sort().join(",");
+  const alarmFolded = isFolded(alarmKey);
+  pruneFolds([alarmKey, bd && bd.over ? "burden" : "", ...sickServers.map((s) => "sick:" + s.id)]);
+  document.body.classList.toggle("alarm", (sickServers.length > 0 || !!pc) && !alarmFolded);
+  const who = [pc ? "this PC" : "", ...sickServers.map((s) => s.name)].filter(Boolean).join(", ");
+  patch($("#alarm"), !(sickServers.length || pc) ? "" : alarmFolded
+    ? `<div class="alarmbar folded"><button class="foldbtn" data-fold="${alarmKey}">Show</button>&#9888; Struggling: ${esc(who)}</div>`
+    : `<div class="alarmbar"><button class="foldbtn" data-fold="${alarmKey}">Minimize</button>&#9888; ${sickServers.length + (pc ? 1 : 0) > 1 ? "Things are" : "Something is"} struggling<ul>
         ${pc ? `<li>This PC: ${esc(pc.reasons.join("; "))}</li>` : ""}
-        ${sickServers.map((s) => `<li>${esc(s.name)}: ${esc(s.health.reasons.join("; "))}</li>`).join("")}</ul></div>`
-    : "");
+        ${sickServers.map((s) => `<li>${esc(s.name)}: ${esc(s.health.reasons.join("; "))}</li>`).join("")}</ul></div>`);
   patch($("#events"), data.events.slice().reverse().map((e) =>
     `<li class="${e.level}"><span class="t">${new Date(e.t * 1000).toLocaleString()}</span><span class="sv">${esc(e.server || "deck")}</span><span>${esc(e.msg)}</span></li>`).join(""));
   $("#clock").textContent = new Date(data.time * 1000).toLocaleTimeString();
@@ -1567,6 +1582,23 @@ $("#suInstallSteam").addEventListener("click", async () => {
   catch (e) { $("#suGenMsg").className = "errmsg"; $("#suGenMsg").textContent = e.message; }
 });
 $("#serversBtn").addEventListener("click", () => openSetup());
+// ---- folded warnings (struggling bar, a card's struggling line, the burden banner) ----
+const folds = (() => { try { return JSON.parse(localStorage.getItem("sdFolds") || "{}"); } catch (e) { return {}; } })();
+function isFolded(key) { return !!folds[key]; }
+function saveFolds() { try { localStorage.setItem("sdFolds", JSON.stringify(folds)); } catch (e) { /* no storage: this visit only */ } }
+function pruneFolds(active) {                 // a warning that went away opens again the next time
+  let changed = false;
+  for (const k of Object.keys(folds)) if (!active.includes(k)) { delete folds[k]; changed = true; }
+  if (changed) saveFolds();
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-fold]"); if (!b) return;
+  ev.stopPropagation();
+  const k = b.dataset.fold;
+  if (folds[k]) delete folds[k]; else folds[k] = 1;
+  saveFolds();
+  render();
+}, true);
 $("#banner").addEventListener("click", (ev) => {
   if (ev.target.closest("[data-first]")) openSetup();
   if (ev.target.closest("[data-reload]")) location.reload();
