@@ -1795,7 +1795,7 @@ function rmRender() {
   }
   const url = r.public_url || "";
   $("#rmBody").innerHTML = `<h2>Phone &amp; alerts</h2>${msg}
-    <fieldset><legend>1. Private connection (Tailscale)</legend>
+    <fieldset><legend>1. Private connection (Tailscale) - the easy way</legend>
       <ol>
         <li>Install <b>Tailscale</b> on this PC (tailscale.com/download) and on your phone (Play Store), and sign in to the same account on both.</li>
         <li>In the Tailscale admin console - DNS: turn on <b>MagicDNS</b> and <b>HTTPS Certificates</b>.</li>
@@ -1810,6 +1810,36 @@ function rmRender() {
       <div class="inline"><label>New password (10+ characters)<input type="password" id="rmPw" autocomplete="new-password"></label></div>
       <div class="controls"><button id="rmPwSave" class="primary">${r.password_set ? "Change password" : "Set password"}</button></div>
       <p class="muted">Changing it logs every phone out. 5 wrong tries lock the login for 15 minutes (and alert you).</p>
+    </fieldset>
+    <fieldset><legend>Authenticator codes (2FA) ${r.totp ? `<span class="okmsg">- on</span>` : `<span class="muted">- off</span>`}</legend>
+      ${r.totp ? `<p>Every login asks for the 6-digit code from your authenticator app as well as the password.</p>
+          <div class="controls"><button id="rmTotpOff" class="danger"${r.public && r.public.enabled ? " disabled title=\"Direct connect needs it\"" : ""}>Turn off</button></div>`
+        : rm.totp ? `<ol>
+            <li>In Google Authenticator, Microsoft Authenticator, Authy or 1Password: add an account - <b>Enter a setup key</b>.</li>
+            <li>Name <code>ServerDeck</code>, key <code>${esc(rm.totp.secret)}</code>, time based.</li>
+            <li>Type the code it shows:</li></ol>
+          <div class="inline"><label>Code<input type="text" id="rmTotpCode" inputmode="numeric" autocomplete="off" maxlength="7"></label></div>
+          <div class="controls"><button id="rmTotpOk" class="primary">Confirm</button></div>
+          <p class="muted">Confirming logs every phone out; from then on a login needs the password and a code.</p>`
+        : `<p>Recommended with Tailscale, required for direct connect.</p>
+          <div class="controls"><button id="rmTotpNew"${r.password_set ? "" : " disabled title=\"Set the password first\""}>Set up</button></div>`}
+    </fieldset>
+    <fieldset><legend>Direct connect - static IP ${r.public && r.public.running ? `<span class="okmsg">- on, port ${r.public.port}</span>` : `<span class="muted">- off</span>`}</legend>
+      <p>Instead of Tailscale: ServerDeck answers on HTTPS itself, open to the internet, so it needs the password, authenticator codes and a real certificate.</p>
+      <ol>
+        <li>Point a DNS name at your static IP (e.g. <code>deck.yourdomain.com</code>) and get a certificate for it as PEM files - e.g. win-acme with <code>--store pemfiles</code>; renewals are picked up by themselves.</li>
+        <li>On the firewall, forward TCP to this PC on the port below. Restrict it if you can (geo-block, IPS) - ServerDeck adds the Windows Firewall rule.</li>
+        <li>Set the phone address above to <code>https://deck.yourdomain.com:${(r.public && r.public.port) || 8443}</code>.</li>
+      </ol>
+      <div class="inline">
+        <label>Port<input type="number" id="rmPort" min="1024" max="65535" value="${(r.public && r.public.port) || 8443}"></label>
+      </div>
+      <label>Certificate (PEM, full chain)<input type="text" id="rmCert" value="${esc((r.public && r.public.cert) || "")}" placeholder="C:\\GameServers\\certs\\deck.yourdomain.com-chain.pem"></label>
+      <label>Private key (PEM)<input type="text" id="rmKey" value="${esc((r.public && r.public.key) || "")}" placeholder="C:\\GameServers\\certs\\deck.yourdomain.com-key.pem"></label>
+      <label class="tg"><input type="checkbox" id="rmPubOn"${r.public && r.public.enabled ? " checked" : ""}> Direct connect on</label>
+      <div class="controls"><button id="rmPubSave" class="primary">Save</button></div>
+      ${r.public && r.public.error ? `<p class="errmsg">${esc(r.public.error)}</p>` : ""}
+      ${r.public && r.public.expires ? `<p class="muted">Certificate valid until ${new Date(r.public.expires * 1000).toLocaleDateString()} (you're alerted 2 weeks before).</p>` : ""}
     </fieldset>
     <fieldset><legend>Phones logged in</legend>${sessions}
       <div class="controls"><button id="rmLogoutAll" class="danger"${(r.sessions || []).length ? "" : " disabled"}>Log out all phones</button></div></fieldset>
@@ -1876,6 +1906,22 @@ $("#rmBody").addEventListener("click", async (ev) => {
     await rmDo({ action: "ntfy", server: v("#rmNtfy"), token: v("#rmTok"), new_topic: b.id === "rmNewTopic" }, "Saved.");
     return rmDo({ action: "settings", notify_recovered: $("#rmRec").checked }, "Saved.");
   }
+  if (b.id === "rmTotpNew") {
+    try { rm.totp = await api("/api/remote", { action: "totp_new" }); rm.msg = ""; } catch (e) { rm.msg = e.message; rm.cls = "errmsg"; }
+    return rmRender();
+  }
+  if (b.id === "rmTotpOk") {
+    await rmDo({ action: "totp_confirm", code: v("#rmTotpCode") }, "Authenticator codes are on.");
+    if (data.remote && data.remote.totp) { rm.totp = null; rmRender(); }
+    return;
+  }
+  if (b.id === "rmTotpOff") {
+    if (!await ask("Logins will need only the password.", { title: "Turn authenticator codes off?", ok: "Turn off", danger: true })) return;
+    return rmDo({ action: "totp_off" }, "Authenticator codes are off.");
+  }
+  if (b.id === "rmPubSave") return rmDo({ action: "public", enabled: $("#rmPubOn").checked, port: +v("#rmPort"),
+                                          cert: v("#rmCert"), key: v("#rmKey") },
+                                        $("#rmPubOn").checked ? "Direct connect is on." : "Saved - direct connect is off.");
   if (b.id === "rmTest") return rmDo({ action: "test" }, "Test sent - it should be on the phone now.");
   if (b.id === "rmBeatSave") return rmDo({ action: "settings", heartbeat_url: v("#rmBeat") }, "Saved - the first ping goes out within 5 minutes.");
 });

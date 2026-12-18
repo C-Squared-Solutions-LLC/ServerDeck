@@ -1871,11 +1871,14 @@ class RemoteHandler(Handler):
     settings that could run programs on the PC (adding servers, SteamCMD path) or change the login itself."""
     REMOTE = True
     OPEN = {"/login", "/api/login"} | set(STATIC)
+    timeout = 60                      # seconds a connection may sit idle (or stall its TLS handshake)
 
     def end_headers(self):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        if hasattr(self.request, "do_handshake"):
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
         super().end_headers()
 
     def _token(self):
@@ -1885,10 +1888,31 @@ class RemoteHandler(Handler):
                 return v
         return None
 
+    def setup(self):
+        super().setup()
+        if hasattr(self.request, "do_handshake"):        # direct connect: TLS, in this connection's thread
+            self.request.do_handshake()
+
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except (OSError, ValueError):                     # dropped / bad TLS clients: nothing to report
+            self.close_connection = True
+
+    def _proxied(self):
+        """Came through `tailscale serve` (plain HTTP from localhost) - not direct connect (TLS)."""
+        return not hasattr(self.request, "do_handshake") and self.client_address[0] == "127.0.0.1"
+
+    def _ip(self):
+        # Behind `tailscale serve` the phone's address is in X-Forwarded-For; on direct connect that
+        # header comes from the internet and is ignored.
+        if self._proxied() and self.headers.get("X-Forwarded-For"):
+            return self.headers["X-Forwarded-For"].split(",")[0].strip()
+        return self.client_address[0]
+
     def _client(self):
-        who = self.headers.get("Tailscale-User-Login")
-        ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
-        return f"{who} ({ip})" if who else ip
+        who = self.headers.get("Tailscale-User-Login") if self._proxied() else None
+        return f"{who} ({self._ip()})" if who else self._ip()
 
     def _authed(self):
         return self.mgr.remote.check(self._token())
@@ -1896,7 +1920,10 @@ class RemoteHandler(Handler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/login":
-            return self._send(200, remotelib.LOGIN_PAGE.encode(), "text/html; charset=utf-8")
+            page = remotelib.LOGIN_PAGE
+            if self.mgr.remote.totp_on():
+                page = page.replace(" hidden disabled>", ">")
+            return self._send(200, page.encode(), "text/html; charset=utf-8")
         if path not in self.OPEN and not self._authed():
             if path.startswith("/api/"):
                 return self._send(401, {"error": "log in first"})
@@ -1912,8 +1939,8 @@ class RemoteHandler(Handler):
                 body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4096)) or b"{}")
             except ValueError:
                 body = {}
-            token, why = self.mgr.remote.login(str(body.get("password") or ""),
-                                               self.headers.get("User-Agent") or "", self._client())
+            token, why = self.mgr.remote.login(str(body.get("password") or ""), str(body.get("code") or ""),
+                                               self.headers.get("User-Agent") or "", self._client(), self._ip())
             if not token:
                 return self._send(403, {"error": why})
             cookie = f"{remotelib.COOKIE}={token}; Path=/; Max-Age={remotelib.SESSION_IDLE}; Secure; HttpOnly; SameSite=Strict"
@@ -1938,6 +1965,23 @@ class DeckHTTPServer(ThreadingHTTPServer):
         # A second ServerDeck must fail to bind, not silently share the port.
         self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
+
+
+class TLSDeckHTTPServer(DeckHTTPServer):
+    """Direct connect (remote.py): HTTPS on every interface. Connections are wrapped without the
+    handshake, which RemoteHandler.setup does in the connection's own thread - a client that connects
+    and says nothing only ties up its own thread (for RemoteHandler.timeout), never the listener."""
+
+    def __init__(self, addr, handler, ctx):
+        self.ctx = ctx
+        super().__init__(addr, handler)
+
+    def get_request(self):
+        sock, addr = self.socket.accept()
+        return self.ctx.wrap_socket(sock, server_side=True, do_handshake_on_connect=False), addr
+
+    def handle_error(self, request, client_address):
+        log.debug("direct connect: connection from %s failed", client_address[0], exc_info=True)
 
 
 def main():
@@ -1971,6 +2015,7 @@ def main():
             threading.Thread(target=rhttpd.serve_forever, daemon=True, name="remote-ui").start()
         except OSError as e:
             mgr.events.add("error", None, f"phone listener could not start: {e}")
+    mgr.remote.server_cls, mgr.remote.handler_cls = TLSDeckHTTPServer, RemoteHandler   # direct connect
     mgr.events.add("info", None, f"ServerDeck started (admin={mgr.admin})")
     if not mgr.admin:
         mgr.events.add("warn", None, "not running elevated: servers can be monitored but not controlled")

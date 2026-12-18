@@ -240,7 +240,18 @@ The **Phone & alerts** button sets it all up, step by step:
    (it works like a password - keep it to yourself; a private ntfy server with an access token also works).
    You get crashes, crash loops, failed starts/updates, "struggling", a server that went down, ServerDeck
    starting after a reboot, and phone logins - the same alert at most once per 15 minutes.
-5. **The whole PC down** (optional): the PC can't report its own power cut. Make a free check at
+5. **Authenticator codes** (2FA, recommended): *Set up* gives a key for Google/Microsoft Authenticator,
+   Authy or 1Password; once confirmed, every login needs the password and a 6-digit code (each code works
+   once).
+6. **Direct connect** (instead of Tailscale, for a PC with a static IP and a firewall you control):
+   ServerDeck serves the login itself over HTTPS on every interface (port 8443 by default) and opens it
+   in Windows Firewall while it's on. It refuses to start without the password and authenticator codes.
+   You need a DNS name pointing at the static IP and a certificate for it as PEM files - e.g. win-acme
+   (`wacs.exe --source manual --host deck.example.com --store pemfiles --pemfilespath C:\certs`);
+   renewed files are loaded without a restart and you're alerted 2 weeks before it runs out. Forward the
+   TCP port on your firewall (geo-blocking or IPS on that rule is a good idea). Wrong logins lock out the
+   address after 5 tries, and everyone after 30 within 15 minutes.
+7. **The whole PC down** (optional): the PC can't report its own power cut. Make a free check at
    healthchecks.io (period 5 min), connect it to your ntfy topic, and paste its ping URL - ServerDeck pings
    it every 5 minutes, and healthchecks.io alerts you when the pings stop.
 
@@ -300,8 +311,10 @@ the text of a file that doesn't exist yet, `copy` a default file to start from.
 
 - The page on 8787 has **no login** and listens on `127.0.0.1` only - keep it that way. Don't change `ui.host`
   to `0.0.0.0` on an open network. Reach it from elsewhere through the phone listener (8788, `127.0.0.1`
-  too, login required - `ui.remote_port`, `0` turns it off) behind Tailscale, never by forwarding a port.
-- `remote.json` holds the remote password (PBKDF2 hash), the logins (hashed) and the ntfy topic and token.
+  too, login required - `ui.remote_port`, `0` turns it off) behind Tailscale, or through direct connect
+  (HTTPS, password + authenticator code). Never forward 8787 or 8788.
+- `remote.json` holds the remote password (PBKDF2 hash), the authenticator key, the logins (hashed) and
+  the ntfy topic and token.
 - `config.json` (RCON passwords, tokens), `community.json` (your Discord webhooks), `players.json` (players'
   names, Steam IDs, bans), `trends.json` and `state.json` stay on your PC - `.gitignore` keeps them out of
   git. Never paste them into issues.
