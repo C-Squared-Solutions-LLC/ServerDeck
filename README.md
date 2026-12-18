@@ -333,6 +333,7 @@ then press **Restart ServerDeck** in the page.
 | `backups.py` | config/full backups, restore, retention |
 | `community.py` | Discord feed, events (Blood Moon), SCUM notifications and tips |
 | `chat.py` | game chat: admin alerts and a chat log, each to its own Discord webhook |
+| `android/` | a small Android app (WebView around the phone page, stays on your server, refuses bad certificates) - `build.ps1` builds the APK with just a JDK 17 and the Android SDK command-line tools, no Android Studio |
 | `remote.py`, `web/manifest.webmanifest`, `web/sw.js`, `web/offline.html`, `web/icon-*.png` | the phone app: login, push alerts (ntfy), heartbeat |
 | `players.py` | who is on, first seen / time played, kicks, bans, admin and moderator roles |
 | `trends.py` | player counts over time for the graphs |

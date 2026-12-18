@@ -10,6 +10,10 @@ remote.json
 *.tmp
 *.serverdeck-tmp
 
+# Android app build output (build.ps1)
+android/build/
+android/res/
+
 # Runtime output
 logs/
 backups/
