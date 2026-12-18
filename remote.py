@@ -8,7 +8,7 @@ manifest + service worker). The local page (8787) never asks for a password and 
 password, the alerts and the sessions can be changed.
 
 Direct connect (for a PC with a static IP and its own firewall, instead of Tailscale): the same login page
-is also served over HTTPS on every network interface (port 8443 by default) with your certificate - e.g.
+is also served over HTTPS on every network interface (port 7443 by default) with your certificate - e.g.
 Let's Encrypt PEM files from win-acme for a name that points at the static IP. It only starts with the
 password AND an authenticator-app code (TOTP) set up, locks out an address after 5 wrong logins (and
 everyone after 30), and opens its port in Windows Firewall while it runs. The TLS handshake happens in
@@ -52,7 +52,7 @@ PBKDF2_ITER = 300_000
 COOKIE = "__Host-sd"               # __Host-: only over HTTPS, only from this exact host
 HEARTBEAT_EVERY = 300
 REPEAT_AFTER = 900                 # the same alert again only after 15 min
-PUBLIC_PORT = 8443
+PUBLIC_PORT = 7443
 FW_RULE = "ServerDeck - phone (TCP)"
 
 

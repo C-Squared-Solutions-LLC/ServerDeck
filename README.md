@@ -244,7 +244,7 @@ The **Phone & alerts** button sets it all up, step by step:
    Authy or 1Password; once confirmed, every login needs the password and a 6-digit code (each code works
    once).
 6. **Direct connect** (instead of Tailscale, for a PC with a static IP and a firewall you control):
-   ServerDeck serves the login itself over HTTPS on every interface (port 8443 by default) and opens it
+   ServerDeck serves the login itself over HTTPS on every interface (port 7443 by default) and opens it
    in Windows Firewall while it's on. It refuses to start without the password and authenticator codes.
    You need a DNS name pointing at the static IP and a certificate for it as PEM files - e.g. win-acme
    (`wacs.exe --source manual --host deck.example.com --store pemfiles --pemfilespath C:\certs`);

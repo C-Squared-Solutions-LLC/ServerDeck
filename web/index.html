@@ -1829,10 +1829,10 @@ function rmRender() {
       <ol>
         <li>Point a DNS name at your static IP (e.g. <code>deck.yourdomain.com</code>) and get a certificate for it as PEM files - e.g. win-acme with <code>--store pemfiles</code>; renewals are picked up by themselves.</li>
         <li>On the firewall, forward TCP to this PC on the port below. Restrict it if you can (geo-block, IPS) - ServerDeck adds the Windows Firewall rule.</li>
-        <li>Set the phone address above to <code>https://deck.yourdomain.com:${(r.public && r.public.port) || 8443}</code>.</li>
+        <li>Set the phone address above to <code>https://deck.yourdomain.com:${(r.public && r.public.port) || 7443}</code>.</li>
       </ol>
       <div class="inline">
-        <label>Port<input type="number" id="rmPort" min="1024" max="65535" value="${(r.public && r.public.port) || 8443}"></label>
+        <label>Port<input type="number" id="rmPort" min="1024" max="65535" value="${(r.public && r.public.port) || 7443}"></label>
       </div>
       <label>Certificate (PEM, full chain)<input type="text" id="rmCert" value="${esc((r.public && r.public.cert) || "")}" placeholder="C:\\GameServers\\certs\\deck.yourdomain.com-chain.pem"></label>
       <label>Private key (PEM)<input type="text" id="rmKey" value="${esc((r.public && r.public.key) || "")}" placeholder="C:\\GameServers\\certs\\deck.yourdomain.com-key.pem"></label>
