@@ -154,6 +154,13 @@
   .foldbtn:hover:not(:disabled) { opacity: 1; color: inherit; border-color: currentColor; }
   .alarmbar.folded, .banner.folded { padding-block: 7px; font-size: 13.5px; }
   .sickrow.folded { padding-block: 5px; font-size: 13px; }
+  /* Online / Offline groups of cards, each folds on its header */
+  .grouphead { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; cursor: pointer; user-select: none;
+               font-size: 15px; font-weight: 600; padding: 6px 2px 4px; border-bottom: 1px solid var(--line); }
+  .grouphead:not(:first-child) { margin-top: 8px; }
+  .grouphead .caret { color: var(--muted); width: 12px; }
+  .grouphead .names { font-weight: 400; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .grouphead:hover .caret { color: var(--accent); }
   /* community dialog + Blood Moon chip */
   dialog.medium { width: min(780px, 94vw); height: min(90vh, 980px); }
   dialog.medium .form { height: 100%; overflow: auto; }
@@ -901,7 +908,19 @@ function render() {
     ? `<div class="banner">ServerDeck is not running elevated, so it can show status but cannot control servers. Start it from the "ServerDeck" scheduled task (install.ps1 creates it).</div>`
     : data.first_run ? `<div class="banner">No servers yet. <button class="primary" data-first="add">Add a server</button> - pick a game, choose where it goes, then press Install on its card.</div>` : ""));
   $("#lastcheck").textContent = "last update check: " + fmtAgo(data.last_check);
-  patch($("#grid"), orderedServers().map(card).join(""));
+  // Online first (running, busy, or meant to be on - a server that went down stays here), then Offline;
+  // each group folds on its header (per browser)
+  const all = orderedServers();
+  const isOn = (s) => !!(s.running || s.online || s.job || s.keep_online);
+  patch($("#grid"), data.servers.length ? [["online", "Online", all.filter(isOn)], ["offline", "Offline", all.filter((s) => !isOn(s))]]
+    .filter(([, , list]) => list.length)
+    .map(([key, title, list]) => {
+      const shut = isFolded("group:" + key);
+      return `<div class="grouphead" data-group="${key}" role="button" aria-expanded="${!shut}">
+          <span class="caret">${shut ? "&#9656;" : "&#9662;"}</span>${title} <span class="muted">${list.length}</span>
+          ${shut ? `<span class="muted names">${esc(list.map((s) => s.name).join(", "))}</span>` : ""}</div>`
+        + (shut ? "" : list.map(card).join(""));
+    }).join("") : "");
   const sickServers = data.servers.filter((s) => s.health && s.health.ok === false);
   const pc = data.system_health && data.system_health.ok === false ? data.system_health : null;
   // folding remembers who is struggling: someone new joining opens the bar again
@@ -1588,13 +1607,13 @@ function isFolded(key) { return !!folds[key]; }
 function saveFolds() { try { localStorage.setItem("sdFolds", JSON.stringify(folds)); } catch (e) { /* no storage: this visit only */ } }
 function pruneFolds(active) {                 // a warning that went away opens again the next time
   let changed = false;
-  for (const k of Object.keys(folds)) if (!active.includes(k)) { delete folds[k]; changed = true; }
+  for (const k of Object.keys(folds)) if (!k.startsWith("group:") && !active.includes(k)) { delete folds[k]; changed = true; }
   if (changed) saveFolds();
 }
 document.addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-fold]"); if (!b) return;
+  const b = ev.target.closest("[data-fold], .grouphead"); if (!b) return;
   ev.stopPropagation();
-  const k = b.dataset.fold;
+  const k = b.dataset.fold || "group:" + b.dataset.group;
   if (folds[k]) delete folds[k]; else folds[k] = 1;
   saveFolds();
   render();
