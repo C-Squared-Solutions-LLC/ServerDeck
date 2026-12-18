@@ -629,7 +629,7 @@ function burdenTip(b) {
 function burdenBanner(bd) {
   const on = Object.values(bd.servers).filter((b) => b.on).sort((x, y) => y.ram - x.ram);
   const too = [bd.excess.ram > 0 ? `${fmtGB(bd.excess.ram)} of memory` : "", bd.excess.cores > 0 ? fmtCores(bd.excess.cores) : ""].filter(Boolean);
-  return `<div class="banner"><b>&#9888; More server burden is turned on than this PC can handle</b>${too.length ? ` - about ${too.join(" and ")} too much` : " - right at the limit"}.
+  return `<div class="banner"><button class="foldbtn" data-fold="burden">Minimize</button><b>&#9888; More server burden is turned on than this PC can handle</b>${too.length ? ` - about ${too.join(" and ")} too much` : " - right at the limit"}.
     <div>The ${on.length} server${on.length === 1 ? "" : "s"} turned on need about <b>${fmtGB(bd.need.ram)}</b> of memory and <b>${fmtCores(bd.need.cores)}</b> when every player slot is taken.
       This PC has ${fmtGB(bd.pc.ram)} and ${fmtCores(bd.pc.cores)}; Windows and its other programs use about ${fmtGB(bd.other.ram)} and ${fmtCores(bd.other.cores)},
       which leaves <b>${fmtGB(bd.have.ram)}</b> and <b>${fmtCores(bd.have.cores)}</b> for servers.</div>
