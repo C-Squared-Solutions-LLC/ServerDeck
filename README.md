@@ -50,6 +50,9 @@ Pure Python standard library - nothing to `pip install`.
   @everyone), SCUM quest completions and a weekly leaderboard.
 - **Game chat to Discord** (SCUM, Space Engineers): players asking for help or an admin ping your admins'
   channel, and every chat message can go to a chat-log channel - each on a webhook of its own.
+- **Phone app and push alerts**: the page installs on a phone as an app, reached privately through
+  Tailscale with a login of its own, and crashes, outages, "struggling" and failed updates ring the
+  phone through the free ntfy app - see [Phone & alerts](#phone--alerts).
 - **SCUM extras**: a weekly "Blood Moon" event (horde-heavy settings for a night, switched back at
   dawn), rotating survival tips, player counts and server FPS from its log.
 
@@ -220,6 +223,27 @@ its burden at the player slots you enter, and whether that fits next to the serv
 the middle of something. The **Activity** list at the bottom shows everything ServerDeck did. An open
 page reloads itself when ServerDeck's page has been updated (or offers to, if a dialog is open).
 
+### Phone & alerts
+
+The **Phone & alerts** button sets it all up, step by step:
+
+1. **Private connection.** Install [Tailscale](https://tailscale.com/download) on the PC and the phone,
+   signed in to the same account. In its admin console (DNS) turn on MagicDNS and HTTPS Certificates, then
+   in an admin PowerShell: `tailscale serve --bg --https=443 http://127.0.0.1:8788`. The page is now at
+   `https://<pc>.<tailnet>.ts.net` - for your own Tailscale devices only, with no router ports and nothing
+   open to the internet.
+2. **Remote password.** Port 8788 is a second copy of the page that needs a login (the one on 8787 stays
+   as it is, for the PC only). Logins last 30 days of not using them; 5 wrong passwords lock it for 15
+   minutes. From the phone you can do everything except add or remove servers and change these settings.
+3. **Install it.** Open the address in Chrome on the phone, log in, menu - *Add to Home screen*.
+4. **Alerts.** Press *Make topic*, install [ntfy](https://ntfy.sh) on the phone and subscribe to that topic
+   (it works like a password - keep it to yourself; a private ntfy server with an access token also works).
+   You get crashes, crash loops, failed starts/updates, "struggling", a server that went down, ServerDeck
+   starting after a reboot, and phone logins - the same alert at most once per 15 minutes.
+5. **The whole PC down** (optional): the PC can't report its own power cut. Make a free check at
+   healthchecks.io (period 5 min), connect it to your ntfy topic, and paste its ping URL - ServerDeck pings
+   it every 5 minutes, and healthchecks.io alerts you when the pings stop.
+
 Handy links: `#logs=<server>`, `#backups=<server>`, `#players=<server>`, `#servers`, `#community` after
 the address, e.g. `http://127.0.0.1:8787/#backups=scum`.
 
@@ -274,8 +298,10 @@ the text of a file that doesn't exist yet, `copy` a default file to start from.
 
 ## Security
 
-- The page has **no login** and listens on `127.0.0.1` only - keep it that way (use Remote Desktop or an
-  SSH tunnel to reach it from elsewhere). Don't change `ui.host` to `0.0.0.0` on an open network.
+- The page on 8787 has **no login** and listens on `127.0.0.1` only - keep it that way. Don't change `ui.host`
+  to `0.0.0.0` on an open network. Reach it from elsewhere through the phone listener (8788, `127.0.0.1`
+  too, login required - `ui.remote_port`, `0` turns it off) behind Tailscale, never by forwarding a port.
+- `remote.json` holds the remote password (PBKDF2 hash), the logins (hashed) and the ntfy topic and token.
 - `config.json` (RCON passwords, tokens), `community.json` (your Discord webhooks), `players.json` (players'
   names, Steam IDs, bans), `trends.json` and `state.json` stay on your PC - `.gitignore` keeps them out of
   git. Never paste them into issues.
@@ -294,6 +320,7 @@ then press **Restart ServerDeck** in the page.
 | `backups.py` | config/full backups, restore, retention |
 | `community.py` | Discord feed, events (Blood Moon), SCUM notifications and tips |
 | `chat.py` | game chat: admin alerts and a chat log, each to its own Discord webhook |
+| `remote.py`, `web/manifest.webmanifest`, `web/sw.js`, `web/offline.html`, `web/icon-*.png` | the phone app: login, push alerts (ntfy), heartbeat |
 | `players.py` | who is on, first seen / time played, kicks, bans, admin and moderator roles |
 | `trends.py` | player counts over time for the graphs |
 | `burden.py` | server burden: the memory and CPU the servers that are on need, against what the PC has |

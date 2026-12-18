@@ -50,6 +50,7 @@ import palworld  # noqa: E402
 import players as playerslib  # noqa: E402
 import setupwiz  # noqa: E402
 import rcon as rconlib  # noqa: E402
+import remote as remotelib  # noqa: E402
 import se_api  # noqa: E402
 import steam  # noqa: E402
 import trends  # noqa: E402
@@ -1240,6 +1241,8 @@ class Manager:
         # Blood Moon, SCUM tips/notices and the Discord feed (community.py)
         self.community = community.Community(self, HERE / "community.json")
         self.events.listeners.append(self.community.on_event)
+        self.remote = remotelib.Remote(self, HERE / "remote.json")       # phone login + push alerts
+        self.events.listeners.append(self.remote.on_event)
         self.backups = backups.Backups(self, HERE)
         self.players = playerslib.Players(self, HERE / "players.json")   # who's on, bans, roles
         self.trends = trends.Trends(self, HERE / "trends.json")          # player counts for the graphs
@@ -1298,6 +1301,7 @@ class Manager:
                              (self.schedule_loop, "scheduler")):
             threading.Thread(target=target, daemon=True, name=name).start()
         self.community.start()
+        self.remote.start()
         self.chat.start()
         self.backups.start()
 
@@ -1596,6 +1600,7 @@ class Manager:
             "events": self.events.recent(),
             "community": self.community.summary(),
             "chat": self.chat.summary(),
+            "remote": self.remote.summary(),
             "first_run": not self.servers,
         }
 
@@ -1706,18 +1711,26 @@ class Manager:
 # HTTP
 # --------------------------------------------------------------------------
 
+# The phone app's files (installable web app): served to anyone, they hold nothing private.
+STATIC = {"/manifest.webmanifest": "application/manifest+json", "/sw.js": "text/javascript",
+          "/offline.html": "text/html; charset=utf-8", "/icon-192.png": "image/png", "/icon-512.png": "image/png"}
+
+
 class Handler(BaseHTTPRequestHandler):
     mgr: Manager = None
+    REMOTE = False                    # the login-protected phone listener (RemoteHandler)
 
     def log_message(self, fmt, *args):
         pass
 
-    def _send(self, code, payload, ctype="application/json"):
+    def _send(self, code, payload, ctype="application/json", headers=()):
         body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
+        for k, v in headers:
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
 
@@ -1725,8 +1738,10 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path in ("/", "/index.html"):
             return self._send(200, (HERE / "web" / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if url.path in STATIC:
+            return self._send(200, (HERE / "web" / url.path[1:]).read_bytes(), STATIC[url.path])
         if url.path == "/api/status":
-            return self._send(200, self.mgr.status())
+            return self._send(200, dict(self.mgr.status(), remote_view=self.REMOTE))
         q = parse_qs(url.query)
         n = max(10, min(int(q.get("n", ["500"])[0]), 10000))
         source = q.get("source", [""])[0]
@@ -1828,6 +1843,9 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/chat":
             code, payload = self.mgr.chat.api(body)
             return self._send(code, payload)
+        if url.path == "/api/remote":
+            code, payload = self.mgr.remote.api(body)
+            return self._send(code, payload)
         if url.path == "/api/bans":
             if not self.mgr.admin:
                 return self._send(403, {"error": "ServerDeck is not running elevated"})
@@ -1846,6 +1864,70 @@ class Handler(BaseHTTPRequestHandler):
             code, payload = self.mgr.action(m.group(1), m.group(2), body)
             return self._send(code, payload)
         self._send(404, {"error": "not found"})
+
+
+class RemoteHandler(Handler):
+    """The phone's way in (remote.py): the same page and API, but only with a login, and without the
+    settings that could run programs on the PC (adding servers, SteamCMD path) or change the login itself."""
+    REMOTE = True
+    OPEN = {"/login", "/api/login"} | set(STATIC)
+
+    def end_headers(self):
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        super().end_headers()
+
+    def _token(self):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == remotelib.COOKIE:
+                return v
+        return None
+
+    def _client(self):
+        who = self.headers.get("Tailscale-User-Login")
+        ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+        return f"{who} ({ip})" if who else ip
+
+    def _authed(self):
+        return self.mgr.remote.check(self._token())
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path == "/login":
+            return self._send(200, remotelib.LOGIN_PAGE.encode(), "text/html; charset=utf-8")
+        if path not in self.OPEN and not self._authed():
+            if path.startswith("/api/"):
+                return self._send(401, {"error": "log in first"})
+            return self._send(302, b"", "text/plain", [("Location", "/login")])
+        super().do_GET()
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        if self.headers.get("X-ServerDeck") != "1":
+            return self._send(403, {"error": "missing X-ServerDeck header"})
+        if path == "/api/login":
+            try:
+                body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4096)) or b"{}")
+            except ValueError:
+                body = {}
+            token, why = self.mgr.remote.login(str(body.get("password") or ""),
+                                               self.headers.get("User-Agent") or "", self._client())
+            if not token:
+                return self._send(403, {"error": why})
+            cookie = f"{remotelib.COOKIE}={token}; Path=/; Max-Age={remotelib.SESSION_IDLE}; Secure; HttpOnly; SameSite=Strict"
+            return self._send(200, {"ok": True}, headers=[("Set-Cookie", cookie)])
+        if not self._authed():
+            return self._send(401, {"error": "log in first"})
+        if path == "/api/remote":
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            # logout is the one thing a phone may do here; the rest is only on the PC's own page
+            self.mgr.remote.logout(self._token())
+            return self._send(200, {"ok": True}, headers=[("Set-Cookie", f"{remotelib.COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict")])
+        if path.startswith("/api/setup/"):
+            return self._send(403, {"error": "adding or removing servers is only possible on the PC itself"})
+        super().do_POST()
 
 
 class DeckHTTPServer(ThreadingHTTPServer):
@@ -1883,6 +1965,12 @@ def main():
     except OSError as e:
         log.error("cannot bind the UI port (already running?): %s", e)
         sys.exit(3)
+    if ui.get("remote_port", 8788):               # 0 turns the phone listener off
+        try:
+            rhttpd = DeckHTTPServer(("127.0.0.1", ui.get("remote_port", 8788)), RemoteHandler)
+            threading.Thread(target=rhttpd.serve_forever, daemon=True, name="remote-ui").start()
+        except OSError as e:
+            mgr.events.add("error", None, f"phone listener could not start: {e}")
     mgr.events.add("info", None, f"ServerDeck started (admin={mgr.admin})")
     if not mgr.admin:
         mgr.events.add("warn", None, "not running elevated: servers can be monitored but not controlled")

@@ -5,6 +5,7 @@ state.json
 community.json
 players.json
 trends.json
+remote.json
 *.bak*
 *.tmp
 *.serverdeck-tmp

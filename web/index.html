@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ServerDeck</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#1a1f27">
 <style>
   :root {
     --bg: #f4f5f7; --panel: #ffffff; --text: #1d2330; --muted: #677085; --line: #e2e5ea;
@@ -217,6 +221,20 @@
               border-radius: 7px; box-shadow: 0 4px 14px rgba(0,0,0,.18); padding: 6px 9px; font-size: 12px; line-height: 1.45; max-width: 280px; }
   #trendTip .muted { font-size: 11.5px; }
   #trendCursor { position: fixed; z-index: 29; pointer-events: none; width: 0; border-left: 1px solid var(--text); opacity: .45; }
+  /* phone & alerts dialog */
+  #rmBody ol { margin: 0; padding-left: 20px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+  #rmBody code { font: 12px Consolas, "Cascadia Mono", monospace; background: var(--chip); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  /* phones: tighter page, bigger touch targets */
+  @media (max-width: 640px) {
+    header.top { padding: 10px 12px; position: static; }
+    main { padding: 12px 10px 32px; }
+    .grid { gap: 10px; }
+    .card { padding: 12px; }
+    .controls button, .controls a.btn { padding: 8px 12px; }
+    .events li { flex-wrap: wrap; gap: 0 8px; padding: 3px 12px; }
+    dialog, dialog.medium, dialog.small { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; }
+    dialog.small { height: fit-content; max-height: 100dvh; align-self: center; }
+  }
 </style>
 </head>
 <body>
@@ -228,6 +246,7 @@
     <button id="communityBtn" title="Discord feed, Blood Moon, survival tips, weekly leaderboard">Community</button>
     <button id="backupsBtn" title="Config files, config backups, full backups, retention">Configs &amp; backups</button>
     <button id="logsBtn" title="Server, mod, sidecar and update logs">Logs</button>
+    <button id="remoteBtn" title="Manage the servers from your phone, push alerts">Phone &amp; alerts</button>
     <button id="checkBtn">Check for updates</button>
     <button id="deckRestartBtn" title="Reload ServerDeck itself; game servers keep running">Restart ServerDeck</button>
   </div>
@@ -276,6 +295,9 @@
     <p id="askText"></p>
     <div class="controls"><button value="cancel" id="askCancel">Cancel</button><button value="ok" class="primary" id="askOk">OK</button></div>
   </form>
+</dialog>
+<dialog id="remoteDlg" class="medium">
+  <div class="form" id="rmBody"></div>
 </dialog>
 <dialog id="restartDlg" class="small">
   <form method="dialog" class="form" id="restartForm">
@@ -634,6 +656,7 @@ const tell = (text, title = "") => ask(text, { title, cancel: null });
 async function api(path, body) {
   const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-ServerDeck": "1" }, body: JSON.stringify(body) };
   const r = await fetch(path, opts);
+  if (r.status === 401) { location.replace("/login"); throw new Error("log in first"); }   // phone session ran out
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
@@ -1745,6 +1768,119 @@ $("#plBanId").addEventListener("click", async () => {
 });
 $("#plClose").addEventListener("click", () => $("#plDlg").close());
 $("#plDlg").addEventListener("close", () => clearInterval(pl.timer));
+
+// ---- phone & alerts (remote.py) --------------------------------------------
+// On the PC: remote password, logged-in phones, ntfy alerts, heartbeat, the Tailscale address.
+// On the phone: who is logged in, and log out (everything else can only be changed on the PC).
+const rm = { sec: null, msg: "", cls: "" };
+async function openRemote() {
+  rm.msg = ""; rm.sec = null;
+  if (!data.remote_view) { try { rm.sec = await api("/api/remote", { action: "show" }); } catch (e) { rm.msg = e.message; rm.cls = "errmsg"; } }
+  rmRender();
+  $("#remoteDlg").showModal();
+}
+function rmRender() {
+  const r = data.remote || {}, sec = rm.sec || {};
+  const when = (t) => t ? new Date(t * 1000).toLocaleString() : "never";
+  const sessions = (r.sessions || []).length
+    ? `<ul class="plres">${r.sessions.map((s) => `<li><b>${esc(s.device)}</b> <span class="muted">${esc(s.client || "")} - last used ${when(s.seen)}</span></li>`).join("")}</ul>`
+    : `<p class="muted">No phone is logged in.</p>`;
+  const msg = rm.msg ? `<p class="${rm.cls}">${esc(rm.msg)}</p>` : "";
+  if (data.remote_view) {
+    $("#rmBody").innerHTML = `<h2>Phone &amp; alerts</h2>${msg}
+      <fieldset><legend>Logged in</legend>${sessions}
+        <p class="muted">The password, alerts and these logins can only be changed on the PC.</p></fieldset>
+      <div class="controls"><button id="rmLogout" class="danger">Log out this phone</button><button id="rmClose" class="primary">Close</button></div>`;
+    return;
+  }
+  const url = r.public_url || "";
+  $("#rmBody").innerHTML = `<h2>Phone &amp; alerts</h2>${msg}
+    <fieldset><legend>1. Private connection (Tailscale)</legend>
+      <ol>
+        <li>Install <b>Tailscale</b> on this PC (tailscale.com/download) and on your phone (Play Store), and sign in to the same account on both.</li>
+        <li>In the Tailscale admin console - DNS: turn on <b>MagicDNS</b> and <b>HTTPS Certificates</b>.</li>
+        <li>In an admin PowerShell on this PC: <code>tailscale serve --bg --https=443 http://127.0.0.1:8788</code></li>
+        <li>On the phone, open the address below in Chrome, log in, then menu - <b>Add to Home screen</b> (Install app).</li>
+      </ol>
+      <p class="muted">Only your own Tailscale devices can reach it - no router ports, nothing open to the internet. The page on this PC never asks for the password.</p>
+      <div class="inline"><label>Phone address<input type="text" id="rmUrl" value="${esc(url)}" placeholder="https://your-pc.tailXXXX.ts.net"></label></div>
+      <div class="controls"><button id="rmDetect">Find it (Tailscale)</button><button id="rmUrlSave">Save</button></div>
+    </fieldset>
+    <fieldset><legend>2. Remote password ${r.password_set ? `<span class="okmsg">- set</span>` : `<span class="errmsg">- not set, the phone can't log in</span>`}</legend>
+      <div class="inline"><label>New password (10+ characters)<input type="password" id="rmPw" autocomplete="new-password"></label></div>
+      <div class="controls"><button id="rmPwSave" class="primary">${r.password_set ? "Change password" : "Set password"}</button></div>
+      <p class="muted">Changing it logs every phone out. 5 wrong tries lock the login for 15 minutes (and alert you).</p>
+    </fieldset>
+    <fieldset><legend>Phones logged in</legend>${sessions}
+      <div class="controls"><button id="rmLogoutAll" class="danger"${(r.sessions || []).length ? "" : " disabled"}>Log out all phones</button></div></fieldset>
+    <fieldset><legend>3. Push alerts (ntfy app)</legend>
+      <p>Crashes, crash loops, failed starts and updates, "struggling", servers that went down, ServerDeck starting after a reboot, and phone logins.</p>
+      ${sec.topic ? `<ol>
+          <li>Install <b>ntfy</b> on the phone (Play Store or F-Droid).</li>
+          <li>Tap +, topic <code>${esc(sec.topic)}</code>${sec.server !== "https://ntfy.sh" ? `, server <code>${esc(sec.server)}</code>` : ""} - subscribe.</li>
+          <li>Press <b>Send test</b> below. In ntfy, set the topic's notifications to "Max priority" so urgent ones ring through.</li>
+        </ol>
+        <p class="muted">The topic works like a password - anyone who knows it can read the alerts, so don't share it. They hold server names and what went wrong, nothing else.</p>`
+        : `<p class="muted">No alerts yet - make a topic first.</p>`}
+      <div class="inline"><label>ntfy server<input type="text" id="rmNtfy" value="${esc(sec.server || "https://ntfy.sh")}"></label>
+        <label>Access token (only for a private ntfy server)<input type="password" id="rmTok" placeholder="${sec.token_set ? "saved - leave empty to keep" : "none"}" autocomplete="off"></label></div>
+      <label class="tg"><input type="checkbox" id="rmRec"${r.notify_recovered !== false ? " checked" : ""}> Also tell me when a server recovers</label>
+      <div class="controls">
+        <button id="rmNtfySave">${sec.topic ? "Save" : "Make topic"}</button>
+        ${sec.topic ? `<button id="rmNewTopic" class="danger">New topic</button><button id="rmTest" class="primary">Send test</button>` : ""}
+      </div>
+      <p class="muted">Last alert: ${when(r.last_push)}${r.last_error ? ` - <span class="errmsg">${esc(r.last_error)}</span>` : ""}</p>
+    </fieldset>
+    <fieldset><legend>4. If the whole PC goes down (optional)</legend>
+      <p>The PC can't warn you when it's off. A free check at healthchecks.io can: make a check (period 5 min, grace 10 min), add your ntfy topic under its Integrations, and paste the check's ping URL here. ServerDeck pings it every 5 minutes; when the pings stop, it alerts you.</p>
+      <div class="inline"><label>Ping URL<input type="text" id="rmBeat" value="${esc(sec.heartbeat_url || "")}" placeholder="https://hc-ping.com/..."></label></div>
+      <div class="controls"><button id="rmBeatSave">Save</button></div>
+      <p class="muted">${r.heartbeat ? `Last ping: ${when(r.last_beat)}${r.beat_error ? ` - <span class="errmsg">${esc(r.beat_error)}</span>` : ""}` : "Off."}</p>
+    </fieldset>
+    <div class="controls"><button id="rmClose" class="primary">Close</button></div>`;
+}
+async function rmDo(body, okText) {
+  try {
+    const j = await api("/api/remote", body);
+    if (j.topic !== undefined) rm.sec = j;
+    rm.msg = okText; rm.cls = "okmsg";
+    try { data = await api("/api/status"); } catch (e) { /* shown on the next refresh */ }
+  } catch (e) { rm.msg = e.message; rm.cls = "errmsg"; }
+  rmRender();
+}
+$("#remoteBtn").addEventListener("click", openRemote);
+$("#rmBody").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button"); if (!b) return;
+  const v = (id) => $(id).value.trim();
+  if (b.id === "rmClose") return $("#remoteDlg").close();
+  if (b.id === "rmLogout") {
+    if (!await ask("This phone has to log in again with the password.", { title: "Log out?", ok: "Log out", danger: true })) return;
+    await api("/api/remote", { action: "logout" }).catch(() => {});
+    return location.replace("/login");
+  }
+  if (b.id === "rmDetect") {
+    try { const j = await api("/api/remote", { action: "detect" });
+      if (j.tailscale) { $("#rmUrl").value = "https://" + j.tailscale; rm.msg = "Found - press Save."; rm.cls = "okmsg"; }
+      else { rm.msg = "Tailscale isn't installed or signed in on this PC yet."; rm.cls = "errmsg"; }
+    } catch (e) { rm.msg = e.message; rm.cls = "errmsg"; }
+    const keep = $("#rmUrl").value; rmRender(); $("#rmUrl").value = keep; return;
+  }
+  if (b.id === "rmUrlSave") return rmDo({ action: "settings", public_url: v("#rmUrl") }, "Saved - alerts open this address when tapped.");
+  if (b.id === "rmPwSave") return rmDo({ action: "password", password: $("#rmPw").value }, "Password saved.");
+  if (b.id === "rmLogoutAll") {
+    if (!await ask("Every phone has to log in again.", { title: "Log out all phones?", ok: "Log out all", danger: true })) return;
+    return rmDo({ action: "logout_all" }, "All phones logged out.");
+  }
+  if (b.id === "rmNtfySave" || b.id === "rmNewTopic") {
+    if (b.id === "rmNewTopic" && !await ask("The old topic stops getting alerts - subscribe to the new one in ntfy.", { title: "New topic?", ok: "Make new topic", danger: true })) return;
+    await rmDo({ action: "ntfy", server: v("#rmNtfy"), token: v("#rmTok"), new_topic: b.id === "rmNewTopic" }, "Saved.");
+    return rmDo({ action: "settings", notify_recovered: $("#rmRec").checked }, "Saved.");
+  }
+  if (b.id === "rmTest") return rmDo({ action: "test" }, "Test sent - it should be on the phone now.");
+  if (b.id === "rmBeatSave") return rmDo({ action: "settings", heartbeat_url: v("#rmBeat") }, "Saved - the first ping goes out within 5 minutes.");
+});
+
+if ("serviceWorker" in navigator && isSecureContext && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
 
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 3000);
