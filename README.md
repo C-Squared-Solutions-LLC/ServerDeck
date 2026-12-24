@@ -234,7 +234,8 @@ The **Phone & alerts** button sets it all up, step by step:
    open to the internet.
 2. **Remote password.** Port 8788 is a second copy of the page that needs a login (the one on 8787 stays
    as it is, for the PC only). Logins last 30 days of not using them; 5 wrong passwords lock it for 15
-   minutes. From the phone you can do everything except add or remove servers and change these settings.
+   minutes. From the phone you can do everything except add or remove servers, change these settings, and
+   see or edit ServerDeck's own files (config.json, community.json) and their backups.
 3. **Install it.** Open the address in Chrome on the phone, log in, menu - *Add to Home screen*.
 4. **Alerts.** Press *Make topic*, install [ntfy](https://ntfy.sh) on the phone and subscribe to that topic
    (it works like a password - keep it to yourself; a private ntfy server with an access token also works).

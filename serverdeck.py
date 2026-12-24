@@ -1905,7 +1905,8 @@ class Handler(BaseHTTPRequestHandler):
 
 class RemoteHandler(Handler):
     """The phone's way in (remote.py): the same page and API, but only with a login, and without the
-    settings that could run programs on the PC (adding servers, SteamCMD path) or change the login itself."""
+    settings that could run programs on the PC (adding servers, SteamCMD path, ServerDeck's own config.json)
+    or change the login itself."""
     REMOTE = True
     OPEN = {"/login", "/api/login"} | set(STATIC)
     timeout = 60                      # seconds a connection may sit idle (or stall its TLS handshake)
@@ -1954,6 +1955,12 @@ class RemoteHandler(Handler):
     def _authed(self):
         return self.mgr.remote.check(self._token())
 
+    @staticmethod
+    def _pc_only(path):
+        """ServerDeck's own files (config.json: every server's exe and args, RCON passwords, webhooks) -
+        reading, editing, restoring or downloading them is only possible on the PC itself."""
+        return path.startswith("/api/setup/") or re.fullmatch(r"/api/backups/deck(?:/.*)?", path) is not None
+
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/login":
@@ -1965,6 +1972,12 @@ class RemoteHandler(Handler):
             if path.startswith("/api/"):
                 return self._send(401, {"error": "log in first"})
             return self._send(302, b"", "text/plain", [("Location", "/login")])
+        if self._pc_only(path):
+            return self._send(403, {"error": "ServerDeck's own settings are only available on the PC itself"})
+        if path == "/api/backups":
+            o = self.mgr.backups.overview()
+            o["targets"] = [t for t in o["targets"] if t["id"] != "deck"]
+            return self._send(200, o)
         super().do_GET()
 
     def do_POST(self):
@@ -1989,8 +2002,9 @@ class RemoteHandler(Handler):
             # logout is the one thing a phone may do here; the rest is only on the PC's own page
             self.mgr.remote.logout(self._token())
             return self._send(200, {"ok": True}, headers=[("Set-Cookie", f"{remotelib.COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict")])
-        if path.startswith("/api/setup/"):
-            return self._send(403, {"error": "adding or removing servers is only possible on the PC itself"})
+        if self._pc_only(path):
+            return self._send(403, {"error": "adding or removing servers and ServerDeck's own settings are only "
+                                             "possible on the PC itself"})
         super().do_POST()
 
 
